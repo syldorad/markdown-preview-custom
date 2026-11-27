@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.default = load;
 const tslib_1 = require("tslib");
 const fs_1 = tslib_1.__importDefault(require("fs"));
 const module_1 = tslib_1.__importDefault(require("module"));
@@ -12,7 +13,11 @@ function load(scriptPath) {
     userModule.paths = module_1.default._nodeModulePaths(path_1.default.dirname(scriptPath));
     const moduleCode = fs_1.default.readFileSync(userModule.filename, 'utf-8');
     userModule.require = userModule.require.bind(userModule);
-    const sanbox = vm_1.default.createContext(Object.assign(Object.assign({}, global), { exports: userModule.exports, module: userModule, require: name => {
+    const sanbox = vm_1.default.createContext({
+        ...global,
+        exports: userModule.exports,
+        module: userModule,
+        require: name => {
             if (preloadmodules_1.default[name]) {
                 return preloadmodules_1.default[name];
             }
@@ -29,8 +34,11 @@ function load(scriptPath) {
                 }
                 return load(loadScript);
             }
-        }, __filename: userModule.filename, __dirname: path_1.default.dirname(scriptPath), process }));
+        },
+        __filename: userModule.filename,
+        __dirname: path_1.default.dirname(scriptPath),
+        process,
+    });
     vm_1.default.runInContext(moduleCode, sanbox, { filename: userModule.filename });
     return userModule.exports;
 }
-exports.default = load;
