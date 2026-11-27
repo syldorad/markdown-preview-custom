@@ -1,5 +1,4 @@
 import React from 'react'
-import Head from 'next/head'
 import io from 'socket.io-client'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js'
@@ -79,6 +78,7 @@ export default class PreviewPage extends React.Component {
     super(props)
 
     this.preContent = ''
+    this.lastOptions = {}
     this.timer = undefined
     this.bufnr = -1;
 
@@ -97,10 +97,44 @@ export default class PreviewPage extends React.Component {
     this.handleThemeChange = this.handleThemeChange.bind(this)
   }
 
+  renderMermaid(options = {}) {
+    if (typeof window === 'undefined' || !window.mermaid) {
+      return
+    }
+    const nodes = document.querySelectorAll('.mermaid')
+    if (!nodes.length) {
+      return
+    }
+    const mermaidTheme = this.state.theme === 'dark' ? 'dark' : 'default'
+    try {
+      window.mermaid.initialize({
+        startOnLoad: false,
+        theme: mermaidTheme,
+        ...(options.maid || {}),
+      })
+      if (typeof window.mermaid.run === 'function') {
+        window.mermaid.run({ nodes }).catch((e) => {
+          console.error('[markdown-preview] mermaid render error:', e)
+        })
+      } else if (typeof window.mermaid.init === 'function') {
+        window.mermaid.init(undefined, nodes)
+      }
+    } catch (e) {
+      console.error('[markdown-preview] mermaid render error:', e)
+    }
+  }
+
   handleThemeChange() {
     this.setState((state) => ({
       theme: state.theme === 'light' ? 'dark' : 'light',
-    }))
+      ...(this.md && this.preContent ? { content: this.md.render(this.preContent) } : {}),
+    }), () => {
+      this.renderMermaid(this.lastOptions)
+      chart.render()
+      renderDiagram()
+      renderFlowchart()
+      renderDot()
+    })
   }
 
   showThemeButton() {
@@ -266,13 +300,17 @@ export default class PreviewPage extends React.Component {
       }
     }
 
+    this.lastOptions = options
     const refreshRender = () => {
+      const resolvedName = ((n) => {
+        let tokens = n.split(/\\|\//).pop().split('.');
+        return tokens.length > 1 ? tokens.slice(0, -1).join('.') : tokens[0];
+      })(name)
+      document.title = (pageTitle || '').replace(/\$\{name\}/, resolvedName)
+
       this.setState({
         cursor,
-        name: ((name) => {
-          let tokens = name.split(/\\|\//).pop().split('.');
-          return tokens.length > 1 ? tokens.slice(0, -1).join('.') : tokens[0];
-        })(name),
+        name: resolvedName,
         ...(
           refreshContent
           ? { content: this.md.render(newContent) }
@@ -284,13 +322,7 @@ export default class PreviewPage extends React.Component {
         disableFilename: options.disable_filename
       }, () => {
         if (refreshContent) {
-          try {
-            // eslint-disable-next-line
-            mermaid.initialize({ theme: (this.state.theme || 'light'), ...(options.maid || {}) })
-            // eslint-disable-next-line
-            mermaid.init(undefined, document.querySelectorAll('.mermaid'))
-          } catch (e) { }
-
+          this.renderMermaid(options)
           chart.render()
           renderDiagram()
           renderFlowchart()
@@ -329,27 +361,6 @@ export default class PreviewPage extends React.Component {
 
     return (
       <React.Fragment>
-        <Head>
-          <title>{(pageTitle || '').replace(/\$\{name\}/, name)}</title>
-          <link rel="shortcut icon" type="image/ico" href="/_static/favicon.ico" />
-          <link rel="stylesheet" href="/_static/page.css" />
-          <link rel="stylesheet" href="/_static/markdown.css" />
-          <link rel="stylesheet" href="/_static/highlight.css" />
-          <link rel="stylesheet" href="/_static/katex@0.15.3.css" />
-          <link rel="stylesheet" href="/_static/sequence-diagram-min.css" />
-          <script type="text/javascript" src="/_static/underscore-min.js"></script>
-          <script type="text/javascript" src="/_static/webfont.js"></script>
-          <script type="text/javascript" src="/_static/snap.svg.min.js"></script>
-          <script type="text/javascript" src="/_static/tweenlite.min.js"></script>
-          <script type="text/javascript" src="/_static/mermaid.min.js"></script>
-          <script type="text/javascript" src="/_static/sequence-diagram-min.js"></script>
-          <script type="text/javascript" src="/_static/katex@0.15.3.js"></script>
-          <script type="text/javascript" src="/_static/mhchem.min.js"></script>
-          <script type="text/javascript" src="/_static/raphael@2.3.0.min.js"></script>
-          <script type="text/javascript" src="/_static/flowchart@1.13.0.min.js"></script>
-          <script type="text/javascript" src="/_static/viz.js"></script>
-          <script type="text/javascript" src="/_static/full.render.js"></script>
-        </Head>
         <main data-theme={this.state.theme}>
           <div id="page-ctn" contentEditable={contentEditable ? 'true' : 'false'}>
             { disableFilename == 0 &&
@@ -367,7 +378,7 @@ export default class PreviewPage extends React.Component {
                     aria-hidden="true"
                   >
                     <path
-                      fill-rule="evenodd"
+                      fillRule="evenodd"
                       d="M3 5h4v1H3V5zm0 3h4V7H3v1zm0 2h4V9H3v1zm11-5h-4v1h4V5zm0 2h-4v1h4V7zm0 2h-4v1h4V9zm2-6v9c0 .55-.45 1-1 1H9.5l-1 1-1-1H2c-.55 0-1-.45-1-1V3c0-.55.45-1 1-1h5.5l1 1 1-1H15c.55 0 1 .45 1 1zm-8 .5L7.5 3H2v9h6V3.5zm7-.5H9.5l-.5.5V12h6V3z"
                     >
                     </path>
@@ -375,7 +386,7 @@ export default class PreviewPage extends React.Component {
                   {name}
                 </h3>
                 {themeModeIsVisible && (
-                  <label id="toggle-theme" for="theme">
+                  <label id="toggle-theme" htmlFor="theme">
                     <input
                       id="theme"
                       type="checkbox"
