@@ -2,6 +2,29 @@ const fs = require('fs')
 const path = require('path')
 const logger = require('./lib/util/logger')('app/routes')
 
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+}
+
+function setContentType(res, filePath) {
+  const ext = path.extname(filePath).toLowerCase()
+  if (MIME_TYPES[ext]) {
+    res.setHeader('Content-Type', MIME_TYPES[ext])
+  }
+}
+
 const routes = []
 
 const use = function (route) {
@@ -11,6 +34,7 @@ const use = function (route) {
 // /page/:number
 use((req, res, next) => {
   if (/\/page\/\d+/.test(req.asPath)) {
+    setContentType(res, 'index.html')
     return fs.createReadStream('./out/index.html').pipe(res)
   }
   next()
@@ -19,7 +43,11 @@ use((req, res, next) => {
 // /_next/path
 use((req, res, next) => {
   if (/\/_next/.test(req.asPath)) {
-    return fs.createReadStream(path.join('./out', req.asPath)).pipe(res)
+    const fpath = path.join('./out', req.asPath)
+    if (fs.existsSync(fpath)) {
+      setContentType(res, fpath)
+      return fs.createReadStream(fpath).pipe(res)
+    }
   }
   next()
 })
@@ -30,10 +58,12 @@ use((req, res, next) => {
   try {
     if (req.mkcss && req.asPath === '/_static/markdown.css') {
       if (fs.existsSync(req.mkcss)) {
+        setContentType(res, '.css')
         return fs.createReadStream(req.mkcss).pipe(res)
       }
     } else if (req.hicss && req.asPath === '/_static/highlight.css') {
       if (fs.existsSync(req.hicss)) {
+        setContentType(res, '.css')
         return fs.createReadStream(req.hicss).pipe(res)
       }
     }
@@ -48,6 +78,7 @@ use((req, res, next) => {
   if (/\/_static/.test(req.asPath)) {
     const fpath = path.join('./', req.asPath)
     if (fs.existsSync(fpath)) {
+      setContentType(res, fpath)
       return fs.createReadStream(fpath).pipe(res)
     } else {
       logger.error('No such file:', req.asPath, req.mkcss, req.hicss)

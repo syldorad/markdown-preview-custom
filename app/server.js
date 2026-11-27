@@ -2,7 +2,7 @@ exports.run = function () {
   // attach nvim
   const { plugin } = require('./nvim')
   const http = require('http')
-  const websocket = require('socket.io')
+  const { Server: SocketIOServer } = require('socket.io')
 
   const opener = require('./lib/util/opener')
   const logger = require('./lib/util/logger')('app/server')
@@ -49,7 +49,7 @@ exports.run = function () {
   })
 
   // websocket server
-  const io = websocket(server)
+  const io = new SocketIOServer(server)
 
   io.on('connection', async (client) => {
     const { handshake = { query: {} } } = client
@@ -91,7 +91,7 @@ exports.run = function () {
 
     client.on('disconnect', function () {
       logger.info('disconnect: ', client.id)
-      clients[bufnr] = (clients[bufnr] || []).map(c => c.id !== client.id)
+      clients[bufnr] = (clients[bufnr] || []).filter(c => c.id !== client.id)
       // update vim variable
       update_clients_active_var();
     })
