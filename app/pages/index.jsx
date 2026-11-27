@@ -12,6 +12,7 @@ import markdownDeflist from 'markdown-it-deflist'
 import mk from './katex'
 import chart from './chart'
 import mkitMermaid from './mermaid'
+import { loadMermaid } from './mermaidLoader'
 import linenumbers from './linenumbers'
 import image from './image'
 import diagram, { renderDiagram } from './diagram'
@@ -79,6 +80,7 @@ export default class PreviewPage extends React.Component {
 
     this.preContent = ''
     this.lastOptions = {}
+    this.mermaidRenderSeq = 0
     this.timer = undefined
     this.bufnr = -1;
 
@@ -90,7 +92,8 @@ export default class PreviewPage extends React.Component {
       theme: '',
       themeModeIsVisible: false,
       contentEditable: false,
-      disableFilename: 1
+      disableFilename: 1,
+      renderKey: 0
     }
     this.showThemeButton = this.showThemeButton.bind(this)
     this.hideThemeButton = this.hideThemeButton.bind(this)
@@ -98,35 +101,42 @@ export default class PreviewPage extends React.Component {
   }
 
   renderMermaid(options = {}) {
-    if (typeof window === 'undefined' || !window.mermaid) {
+    if (typeof window === 'undefined') {
       return
     }
-    const nodes = document.querySelectorAll('.mermaid')
-    if (!nodes.length) {
-      return
-    }
-    const mermaidTheme = this.state.theme === 'dark' ? 'dark' : 'default'
-    try {
-      window.mermaid.initialize({
-        startOnLoad: false,
-        theme: mermaidTheme,
-        ...(options.maid || {}),
-      })
-      if (typeof window.mermaid.run === 'function') {
-        window.mermaid.run({ nodes }).catch((e) => {
-          console.error('[markdown-preview] mermaid render error:', e)
+    const seq = ++this.mermaidRenderSeq
+    loadMermaid()
+      .then((mermaid) => {
+        if (seq !== this.mermaidRenderSeq) {
+          return
+        }
+        const nodes = Array.from(document.querySelectorAll('.mermaid')).filter(
+          (el) => !el.getAttribute('data-processed')
+        )
+        if (!nodes.length) {
+          return
+        }
+        const mermaidTheme = this.state.theme === 'dark' ? 'dark' : 'default'
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: mermaidTheme,
+          ...(options.maid || {}),
         })
-      } else if (typeof window.mermaid.init === 'function') {
-        window.mermaid.init(undefined, nodes)
-      }
-    } catch (e) {
-      console.error('[markdown-preview] mermaid render error:', e)
-    }
+        if (typeof mermaid.run === 'function') {
+          return mermaid.run({ nodes })
+        } else if (typeof mermaid.init === 'function') {
+          mermaid.init(undefined, nodes)
+        }
+      })
+      .catch((e) => {
+        console.error('[markdown-preview] mermaid render error:', e)
+      })
   }
 
   handleThemeChange() {
     this.setState((state) => ({
       theme: state.theme === 'light' ? 'dark' : 'light',
+      renderKey: state.renderKey + 1,
       ...(this.md && this.preContent ? { content: this.md.render(this.preContent) } : {}),
     }), () => {
       this.renderMermaid(this.lastOptions)
@@ -182,6 +192,7 @@ export default class PreviewPage extends React.Component {
   }
 
   componentDidMount() {
+    loadMermaid().catch(() => {})
     this.startSocket(parseFloat(window.location.pathname.split('/')[2]))
   }
 
@@ -399,6 +410,7 @@ export default class PreviewPage extends React.Component {
               </header>
             }
             <section
+              key={this.state.renderKey}
               className="markdown-body"
               dangerouslySetInnerHTML={{
                 __html: content
