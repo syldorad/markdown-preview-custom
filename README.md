@@ -1,3 +1,93 @@
+# markdown-preview-custom (Personal Fork)
+
+> 本リポジトリは [iamcco/markdown-preview.nvim](https://github.com/iamcco/markdown-preview.nvim)（MIT License）をベースにした**個人専用のカスタム版（Private 運用）**です。  
+> 元の著作権表示およびライセンス全文は [LICENSE](./LICENSE) にそのまま保持しています。
+
+## コンセプト
+
+- **最新 Mermaid 記法への完全自動追従（メンテナンスフリー）**  
+  本家の更新が数年止まっており内蔵 Mermaid（v10.2.3）が古いため、新しい記法（`kanban`、新シェイプ `flowchart` 等）が構文エラーになる課題を根本解決する。
+- **オフライン／CDN 障害でも止まらないフェイルセーフ設計**  
+  外部 CDN に依存しつつも、タイムアウト付きで安全に内蔵ローカル版へ自動フォールバックさせ、ネットワーク環境に左右されず確実に描画する。
+- **現行環境（Node.js 26+ / Neovim 0.12+ / Arch Linux & Windows）でのクリーンな動作**  
+  古いビルドツールやプリビルドバイナリ依存を廃し、Lazy.nvim の更新時に作業ツリーが汚れない堅実な運用を実現する。
+
+---
+
+## 本家からの主な改造内容
+
+### 1. Mermaid の CDN 自動取得 ＋ ローカルフォールバック
+- **動的ローダー新設**（`app/pages/mermaidLoader.js`）
+  - プレビュー起動時に jsDelivr CDN（`https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js`）から常に最新版を非同期取得（`fetch` + `AbortController`、**4 秒タイムアウト**）。
+  - タイムアウト・オフライン・HTTP エラー・将来の API 破壊的変更が起きた場合は、即座に内蔵の `app/_static/mermaid.min.js`（v12.3.0、5 秒タイムアウト付き）へ自動フォールバック。
+  - ブラウザの DevTools Console に `[markdown-preview] mermaid loaded from CDN (x.y.z)` または `mermaid loaded from local fallback` を出力するため、動作ソースを一目で確認可能。
+- **描画処理のモダン化**（`app/pages/mermaid.js`, `app/pages/index.jsx`）
+  - Mermaid v10+ で非同期化された `mermaid.parse()` の同期呼び出しを廃止し、`mermaid.initialize({ startOnLoad: false })` + `mermaid.run()` へ移行。
+  - テーマ名の正規化（`light` → `default` / `dark`）と、Light ↔ Dark 切替時の確実な再描画に対応。
+
+### 2. ビルド基盤・依存関係の近代化
+- **Next.js 7 / React 16 / tslint / pkg を廃止**し、**esbuild + React 18 + Socket.IO v4 + TypeScript 5** へ刷新（`scripts/build-app.mjs`, `app/pages/entry.jsx`, `package.json`, `app/package.json`）。
+- ビルド済み成果物（`app/lib/`, `app/out/`）をリポジトリに同梱しているため、導入先（Linux / Windows）ではランタイム依存のみ `npm ci --omit=dev` で 1 秒未満で構築完了。
+- npm が自動書き換えして Lazy.nvim の更新を妨げる旧 `yarn.lock` / `app/yarn.lock` を削除。
+
+### 3. サーバー側のバグ修正・安全性向上
+- `app/server.js`: Socket.IO v4 対応、クライアント切断時の `.map` → `.filter` バグ修正。
+- `app/routes.js`: HTML / JS / CSS / 画像等の静的配信に適切な `Content-Type` ヘッダを付与。
+- `src/attach/index.ts`: バッファ未検出時のガード追加。
+
+---
+
+## Neovim（Lazy.nvim）での運用設定例
+
+Linux / Windows 共通で、`npm ci --omit=dev` によりロックファイルを汚さず安全に導入できます。
+
+```lua
+return {
+  url = "git@github.com:syldorad/markdown-preview-custom.git",
+  name = "markdown-preview-custom",
+  event = "VeryLazy",
+  ft = "markdown",
+  build = function(plugin)
+    local npm = vim.fn.has("win32") == 1 and "npm.cmd" or "npm"
+    local res = vim.fn.system({ npm, "--prefix", plugin.dir .. "/app", "ci", "--omit=dev" })
+    if vim.v.shell_error ~= 0 then
+      error("markdown-preview-custom: npm ci に失敗しました\n" .. res)
+    end
+  end,
+  init = function()
+    vim.g.mkdp_auto_start = 0
+    vim.g.mkdp_auto_close = 1
+    vim.g.mkdp_echo_preview_url = true
+    vim.g.mkdp_preview_options = {
+      disable_sync_scroll = 0,
+      hide_yaml_meta = 1,
+    }
+  end,
+  config = function()
+    vim.keymap.set("n", "<leader>md", function()
+      vim.fn["mkdp#util#toggle_preview"]()
+    end, { desc = "Toggle Markdown Preview" })
+  end,
+}
+```
+
+## ローカル再ビルド手順（本体を改修したとき）
+
+```bash
+npm install
+npm run build
+```
+
+ビルド後、`app/lib/` と `app/out/` を含めてコミット＆プッシュし、各環境の Neovim で `:Lazy update markdown-preview-custom` を実行します。
+
+## レガシーアーカイブ
+
+本カスタム版へ移行する前に Neovim 設定側だけで Mermaid.js を動的スワップしていた暫定回避策は、[legacy/markdown-preview.lua](./legacy/markdown-preview.lua) に記録として保存しています。
+
+---
+
+<!-- Original README below -->
+
 <h1 align="center"> ✨ Markdown Preview for (Neo)vim ✨ </h1>
 
 > Powered by ❤️
