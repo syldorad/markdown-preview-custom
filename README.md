@@ -1,6 +1,7 @@
 # markdown-preview-custom (Personal Fork)
 
-> 本リポジトリは [iamcco/markdown-preview.nvim](https://github.com/iamcco/markdown-preview.nvim)（MIT License）をベースにした**個人専用のカスタム版（Private 運用）**です。  
+> 本リポジトリは [iamcco/markdown-preview.nvim](https://github.com/iamcco/markdown-preview.nvim)（MIT License）をベースにした**個人利用向けのカスタム版**です。  
+> 個人環境での運用を目的としているため、**Issue / Pull Request の受付およびサポート対応は行っていません**（無保証・AS IS）。  
 > 元の著作権表示およびライセンス全文は [LICENSE](./LICENSE) にそのまま保持しています。
 
 ## コンセプト
@@ -44,7 +45,7 @@ Linux / Windows 共通で、`npm ci --omit=dev` によりロックファイル�
 
 ```lua
 return {
-  url = "git@github.com:syldorad/markdown-preview-custom.git",
+  "syldorad/markdown-preview-custom",
   name = "markdown-preview-custom",
   event = "VeryLazy",
   ft = "markdown",
